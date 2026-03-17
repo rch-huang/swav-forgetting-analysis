@@ -1,0 +1,3 @@
+epoch: [119]
+Namespace(nmb_crops=[2], size_crops=[128], min_scale_crops=[0.4], max_scale_crops=[1.0], crops_for_assign=[0], temperature=0.2, epsilon=0.01, l2_reg=1, sinkhorn_iterations=10, sinkhorn_method='swav_native', feat_dim=128, nmb_prototypes=100, queue_length=0, epoch_queue_starts=5, queue_cleared_each_task=False, dataset='cifar100', epochs=120, batch_size=128, base_lr=0.05, final_lr=0, freeze_prototypes_niters=0, wd=1e-06, warmup_epochs=10, start_warmup=0, arch='resnet50', hidden_mlp=1028, workers=0, dump_path='.', seed=50, use_rescale=1, clamp_min=-50.0, selected_100classes_out_of_200_for_tinyimagenet=None, label_remap_for_tinyimagenet=None, notes='')
+save_epoch: [119]
