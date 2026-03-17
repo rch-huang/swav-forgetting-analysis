@@ -27,8 +27,8 @@ MTHETA_COMPUTE_STEP = 16
 MTHETA_SPECTRUM_K_BIG = 250
 MTHETA_SPECTRUM_LANCZOS_ITER = 250
 
-HIGH_CURVATURE_TRACE_EPOCHS = [0]
-HIGH_CURVATURE_TRACE_STEPS = [5, 10, 15]
+HIGH_CURVATURE_TRACE_EPOCHS = [0,1,2,117,118,119]
+HIGH_CURVATURE_TRACE_STEPS = [2,4,6,8,10,12,14,16,18]
 
 DRIFT_EPOCHS = [1, 2, 20, 115]
 DRIFT_STEPS = [9]
@@ -338,9 +338,9 @@ class HessianEnergyTrackerSwAV:
                 self._register_anchor(epoch, model)
             # do not return: last epoch may also save task-optimal
 
-        # 2) save task-optimal snapshot at last epoch
-        if epoch == self.total_epoch - 1 and SAVE_TASK_OPTIMAL_AT_LAST_EPOCH_VIA_AFTER_EPOCH:
-            self._register_task_optimal(epoch, model)
+        # # 2) save task-optimal snapshot at last epoch
+        # if epoch == self.total_epoch - 1 and SAVE_TASK_OPTIMAL_AT_LAST_EPOCH_VIA_AFTER_EPOCH:
+        #     self._register_task_optimal(epoch, model)
 
         return
     def _compute_hessian_drift(self, task: int, epoch: int, step: int, model,optimal_bn_state_cpu,):
@@ -1893,7 +1893,7 @@ class HessianEnergyTrackerSwAV:
         else:
             epochs = MTHETA_TASK0_EPOCHS
 
-        if epoch in epochs and step == MTHETA_ANCHOR_SAVE_STEP and task == 0:
+        if epoch in epochs and step == MTHETA_ANCHOR_SAVE_STEP:# and task == 0:
             self.save_Mtheta_anchor_state(
                 model=model,
                 anchor_batch=current_batch,
@@ -1931,7 +1931,7 @@ class HessianEnergyTrackerSwAV:
                 lanczos_iter=MTHETA_SPECTRUM_LANCZOS_ITER,
             )
 
-        if task > 0 and epoch in HIGH_CURVATURE_TRACE_EPOCHS and step in HIGH_CURVATURE_TRACE_STEPS:
+        if task >= 0 and epoch in HIGH_CURVATURE_TRACE_EPOCHS and step in HIGH_CURVATURE_TRACE_STEPS:
             self.log_high_curvature_trace(
                 task=task,
                 epoch=epoch,
@@ -1939,6 +1939,10 @@ class HessianEnergyTrackerSwAV:
                 model=model,
                 classids=classids,
             )
+            if task == 0: # For task 0, this is computed for, like sharpness, metrics evolves with epochs
+                self._optimal_avg_buffer = {}
+                self._optimal_registered_tasks: set = set()
+            #For task >0, we compared with task0's optimal
 
         self.current_task = int(task)
 
@@ -1952,6 +1956,7 @@ class HessianEnergyTrackerSwAV:
                 model=model,
                 optimal_bn_state_cpu=self._task_optimal_bn
             )
+    
 
         if epoch == OPTIMAL_SNAPSHOT_EPOCH and step in OPTIMAL_SNAPSHOT_STEPS:
             if not hasattr(self, "_optimal_avg_buffer"):

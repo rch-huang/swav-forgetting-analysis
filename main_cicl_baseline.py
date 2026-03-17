@@ -107,7 +107,9 @@ parser.add_argument("--arch", default="resnet50", type=str)
 parser.add_argument("--hidden_mlp", default=1028, type=int)
 parser.add_argument("--workers", default=0, type=int)
 parser.add_argument("--dump_path", type=str, default=".")
-parser.add_argument("--seed", type=int, default=50)
+parser.add_argument("--seed", type=int, default=10)
+parser.add_argument("--dist_seed", type=int, default=1,
+                    help="Seed for task class assignment only (which classes go to which task)")
 parser.add_argument("--use_rescale", type=int, default=1)
 parser.add_argument("--clamp_min", type=float, default=-50.0)
 parser.add_argument("--selected_100classes_out_of_200_for_tinyimagenet", type=str, default=None)
@@ -1128,7 +1130,7 @@ def main():
             full_labels=full_labels,
             batch_size=args.batch_size,
             workers=args.workers,
-            seed=42,
+            seed=args.dist_seed,
         )
         for loader_idx, loader in enumerate(baseline2_loaders):
             current_classes = baseline2_classlists[loader_idx]
@@ -1136,7 +1138,7 @@ def main():
 
         num_tasks = 10
         classes_per_task = 10
-        rng = np.random.default_rng(seed=args.seed)
+        rng = np.random.default_rng(seed=args.dist_seed)
         all_classes = np.arange(100)
         rng.shuffle(all_classes)
         all_classes = [int(c) for c in all_classes]
