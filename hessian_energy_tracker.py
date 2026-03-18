@@ -27,7 +27,7 @@ MTHETA_COMPUTE_STEP = 16
 MTHETA_SPECTRUM_K_BIG = 250
 MTHETA_SPECTRUM_LANCZOS_ITER = 250
 
-HIGH_CURVATURE_TRACE_EPOCHS = [0,1,2,117,118,119]
+HIGH_CURVATURE_TRACE_EPOCHS = [1,2,117,118,119]
 HIGH_CURVATURE_TRACE_STEPS = [2,4,6,8,10,12,14,16,18]
 
 DRIFT_EPOCHS = [1, 2, 20, 115]
@@ -454,18 +454,7 @@ class HessianEnergyTrackerSwAV:
         self._restore_bn_state_(model, bn_backup)
         model.train(was_training)
 
-    def compute_optimal(self, epoch, model):
-        required_steps = (8, 9, 10)
-        if all(ss in self._optimal_avg_buffer for ss in required_steps):
-            avg: Dict[str, torch.Tensor] = {}
-            for block in ("theta", "C"):
-                vecs = [self._optimal_avg_buffer[ss].get(block, None) for ss in required_steps]
-                vecs = [v for v in vecs if v is not None]
-                if len(vecs) > 0:
-                    avg[block] = torch.stack(vecs, dim=0).mean(dim=0).contiguous()
-
-            self._register_task_optimal(epoch=epoch, model=model, avg_weights=avg)
-            self._optimal_registered_tasks.add(int(0))
+     
      
     def beta_anchor_and_beta_hook(self, task: int, epoch: int, step: int, model) -> None:
         """
@@ -1958,7 +1947,7 @@ class HessianEnergyTrackerSwAV:
             )
     
 
-        if epoch == OPTIMAL_SNAPSHOT_EPOCH and step in OPTIMAL_SNAPSHOT_STEPS:
+        if (epoch == OPTIMAL_SNAPSHOT_EPOCH or epoch+1  in HIGH_CURVATURE_TRACE_EPOCHS) and step in OPTIMAL_SNAPSHOT_STEPS:
             if not hasattr(self, "_optimal_avg_buffer"):
                 self._optimal_avg_buffer: Dict[int, Dict[str, torch.Tensor]] = {}
             if not hasattr(self, "_optimal_registered_tasks"):
@@ -1974,7 +1963,7 @@ class HessianEnergyTrackerSwAV:
             self._optimal_avg_buffer[int(step)] = snap
 
             if step == 10 and (int(task) not in self._optimal_registered_tasks):
-                required_steps = (8, 9, 10)
+                required_steps = OPTIMAL_SNAPSHOT_STEPS
                 bn_snapshot = self._capture_bn_state_cpu(model)
                 self._task_optimal_bn = bn_snapshot
                 if all(ss in self._optimal_avg_buffer for ss in required_steps):
@@ -2327,67 +2316,7 @@ class HessianEnergyTrackerSwAV:
 
         if self.rank == 0:
             print(f"[HessianEnergyTrackerSwAV] Saved task-optimal snapshot: task={t}, epoch={epoch} -> {save_dir}")
-    def _register_task_optimal2(self, epoch: int, model) -> None:
-        """
-        Save a flat CPU snapshot of parameters at (task, epoch). This is used as "previous-task optimal"
-        reference when computing forgetting projections under a new task's anchor Hessian.
-
-        By convention you call this at epoch == total_epoch-1.
-        """
-        if self.current_task is None:
-            # If user didn't pass task, we cannot index the snapshot reliably.
-            print("[HessianEnergyTrackerSwAV] WARNING: current_task is None; skip saving task-optimal snapshot.")
-            return
-
-        t = int(self.current_task)
-        split = _split_named_params(model)
-
-        save_dir = os.path.join(self._task_root(t), "task_optimal", f"epoch_{epoch}")
-        _ensure_dir(save_dir)
-
-        self._task_optimal[t] = {}
-        self._task_optimal_epoch[t] = int(epoch)
-
-        for block in ["theta", "C"]:
-            if block not in split:
-                continue
-            params = split[block]
-            if len(params) == 0:
-                continue
-            w = _flatten_params_cpu(params)  # CPU flat
-            self._task_optimal[t][block] = w.detach().cpu()
-            np.save(os.path.join(save_dir, f"{block}_params.npy"), _to_cpu_np(w))
-
-            # Also compute and save top-k Hessian eigens at task-optimal (for next-task P^(t) projections)
-            top_k = self.top_k_theta if block == "theta" else self.top_k_C
-            eigvals, eigvecs, lanczos_sanity = self._top_hessian_eigens_lanczos(
-                model=model,
-                params=params,
-                top_k=top_k,
-                epoch_for_sinkhorn=epoch,
-                tag=f"task_optimal_t{t}_e{epoch}/{block}",
-               probe_batches=self._probe_batches,
-            )
-            with open(os.path.join(save_dir, f"{block}_eigvals.json"), "w") as f:
-                json.dump({"eigvals": _to_cpu_np(eigvals).tolist()}, f, indent=2)
-            torch.save(eigvecs.detach().cpu(), os.path.join(save_dir, f"{block}_eigvecs.pt"))
-            torch.save(w.detach().cpu(), os.path.join(save_dir, f"{block}_w.pt"))
-            with open(os.path.join(save_dir, f"{block}_lanczos_sanity.json"), "w") as f:
-                json.dump(lanczos_sanity, f, indent=2)
-
-            # cache in RAM (used by controller during next task)
-            self._task_optimal_basis.setdefault(t, {})
-            self._task_optimal_basis[t][block] = {
-                "params": w.detach().cpu(),
-                "eigvals": eigvals.detach().cpu(),
-                "eigvecs": eigvecs.detach().cpu(),
-                "top_k": top_k,
-                "epoch": int(epoch),
-            }
-
-        if self.rank == 0:
-            print(f"[HessianEnergyTrackerSwAV] Saved task-optimal snapshot: task={t}, epoch={epoch} -> {save_dir}")
-    
+     
     
     def log_high_curvature_trace(
         self,
@@ -2403,8 +2332,8 @@ class HessianEnergyTrackerSwAV:
          
 
          
-        if not (task > 0 and epoch in (0, 1, 2, 3, 4) and step in (5, 10, 15)):
-            return
+        # if not (task > 0 and epoch in (0, 1, 2, 3, 4) and step in (5, 10, 15)):
+        #     return
 
         if 0 not in self._task_optimal_basis:
             raise RuntimeError("Task0 optimal basis missing.")

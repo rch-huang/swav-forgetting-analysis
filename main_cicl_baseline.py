@@ -1347,7 +1347,7 @@ def main():
                 args_temp.epsilon = EPSILON_MAP[task_number]
         args = args_temp
 
-        if _task_number > 0:
+        if _task_number >= 0:
             previous_train_loader = train_loaders[0]
         prev_eval_loader = train_loaders[0] if task_number > 0 else None
 
@@ -1404,15 +1404,14 @@ def main():
                 print(inputs_small[0].shape, inputs_small[1].shape)
                 task0_mem_batches.append(inputs_small)
 
-        if _task_number > 0:
+        if _task_number >= 0:
             for i, inputs in enumerate(previous_train_loader):
                 x1, x2 = inputs
                 inputs_small = (x1[:64].contiguous(), x2[:64].contiguous())
                 probe_batches_previous_task.append(inputs_small)
                 if i == 0:
                     break
-        else:
-            probe_batches_previous_task = None
+        
 
         tracker.start_task(model, probe_batches, probe_batches_previous_task,
                            epoch0=0, task=task_number)
